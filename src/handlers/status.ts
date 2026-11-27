@@ -1,50 +1,46 @@
-
-import { db } from "../config/firebase";
 import { Timestamp } from "firebase-admin/firestore";
+import { db } from "../config/firebase";
+import { parseStatus } from "../contract/telemetry";
+import { readDevice } from "../db/devices";
+import { writeEvent } from "../db/events";
+import { statusEvent } from "../domain/alarms";
 
-export async function handleStatus(
-  deviceId: string,
-  payload: string
-) {
-  try {
-    const data = JSON.parse(payload);
+export async function handleStatus(deviceId: string, payload: unknown) {
+  const parsed = parseStatus(payload);
+  if (!parsed.ok) {
+    console.warn(`[${deviceId}] status rejected:${parsed.reason}`);
+    return;
+  }
 
-    if (
-      data?.schemaVersion !== 1 ||
-      !["online", "offline"].includes(data.status)
-    ) {
-      console.error(`[${deviceId}] Invalid status payload.`);
-      return;
-    }
+  const next = parsed.data.status;
+  const deviceRef = db.collection("devices").doc(deviceId);
 
-    const deviceRef = db.collection("devices").doc(deviceId);
+  const result = await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(deviceRef);
+    if (!snapshot.exists) return "unknown-device";
 
-    const snapshot = await deviceRef.get();
-
-    if (!snapshot.exists) {
-      console.error(`[${deviceId}] Unknown device.`);
-      return;
-    }
+    const device = readDevice(snapshot.data());
+    if (!device) return "invalid-device-config";
 
     const now = Timestamp.now();
+    const update: Record<string, unknown> = { status: next, updatedAt: now };
+    if (next === "online") update.lastSeenAt = now;
+    transaction.update(deviceRef, update);
 
-    const update: Record<string, unknown> = {
-      status: data.status,
-      updatedAt: now,
-    };
+    // Retained messages are redelivered on every worker restart; only a real change creates an event.
+    const event = statusEvent(device.status, next, device.name);
+    if (!event) return `${next} unchanged`;
 
-    if (data.status === "online") {
-      update.lastSeenAt = now;
-    }
+    writeEvent(transaction, {
+      deviceRef,
+      ownerUid: device.ownerUid,
+      event,
+      occurredAt: now,
+      createdAt: now,
+    });
+    return `${next} events=${event.type}`;
+  });
 
-    if (typeof data.firmwareVersion === "string") {
-      update.firmwareVersion = data.firmwareVersion;
-    }
-
-    await deviceRef.update(update);
-
-    console.log(`[${deviceId}] Status: ${data.status}`);
-  } catch (error) {
-    console.error(`[${deviceId}] Status processing failed:`, error);
-  }
+  const log = result.startsWith("online") || result.startsWith("offline") ? console.log : console.warn;
+  log(`[${deviceId}] status ${result}`);
 }

@@ -1,45 +1,34 @@
-
+import { Timestamp } from "firebase-admin/firestore";
 import { db } from "../src/config/firebase";
 
-async function seedFirestore() {
-  const deviceRef = db.collection("devices").doc("device-001");
-  const cylinderRef = deviceRef
-    .collection("cylinders")
-    .doc("cylinder-001");
+// Usage: bun run seed <ownerUid>
+// Creates (or resets) devices/device-001. Existing readings and events are kept.
 
-  await db.runTransaction(async (transaction) => {
-    transaction.set(deviceRef, {
-      ownerUid: "test-user-001",
-      name: "Kitchen LPG Monitor",
-      status: "offline",
-      currentCylinderId: "cylinder-001",
-      firmwareVersion: "0.3.1",
-      uptimeSeconds: 0,
-      publishIntervalSeconds: 300,
-      wifiRssiDbm: null,
-      motherBatteryPercent: 100,
-      childBatteryPercent: 100,
-      lastSeenAt: null,
-      lastReadingAt: null,
-      latestReading: null,
-    });
+const DEFAULT_OWNER_UID = "test-user-001";
+const ownerUid = process.argv.slice(2).find((arg) => arg !== "--") ?? DEFAULT_OWNER_UID;
 
-    transaction.set(cylinderRef, {
-      label: "11kg LPG Cylinder",
-      capacityKg: 11,
-      tareWeightKg: 8,
-      status: "active",
-      installedAt: null,
-      removedAt: null,
-    });
-  });
-
-  console.log("Firestore seed completed.");
-  console.log("Device: device-001");
-  console.log("Cylinder: cylinder-001");
+if (ownerUid === DEFAULT_OWNER_UID) {
+  console.warn(`No owner UID given; using "${DEFAULT_OWNER_UID}". Pass your Firebase Auth UID to see notifications in the app.`);
 }
 
-seedFirestore().catch((error) => {
+const now = Timestamp.now();
+
+try {
+  await db.collection("devices").doc("device-001").set({
+    ownerUid,
+    name: "Kitchen LPG Monitor",
+    capacityKg: 11,
+    tareWeightKg: 14,
+    status: "offline",
+    lastSeenAt: null,
+    latest: null,
+    alarmState: { lpg: "normal", gasLeak: false },
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  console.log(`Seeded devices/device-001 (owner ${ownerUid}, 11 kg capacity, 14 kg tare).`);
+} catch (error) {
   console.error("Firestore seed failed:", error);
   process.exitCode = 1;
-});
+}
