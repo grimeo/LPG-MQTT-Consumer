@@ -1,0 +1,19 @@
+{
+  "name": "lpg-backend",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "bun check"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "mqtt": "^5.16.1"
+  }
+}
