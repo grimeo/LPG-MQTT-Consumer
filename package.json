@@ -1,9 +1,13 @@
 {
-  "name": "lpg-backend",
-  "module": "index.ts",
+  "name": "lpg-worker",
+  "module": "src/index.ts",
   "type": "module",
   "private": true,
   "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "seed": "bun scripts/seed-firestore.ts",
+    "test": "bun test",
     "typecheck": "bun check"
   },
   "devDependencies": {
