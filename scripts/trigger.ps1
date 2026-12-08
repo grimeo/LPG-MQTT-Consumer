@@ -1,26 +1,20 @@
 <#
 .SYNOPSIS
-  Simulated ESP32. Publishes Smart LPG test messages with mosquitto_pub.
-
-.DESCRIPTION
-  The payload built here is the reference the ESP32 firmware must match
-  (see smart-lpg-data-contract-v1.md). Simulator state (bootId, sequence,
-  weight, gas, batteries) is kept per device in %TEMP%\smartlpg-sim.
+  Simulated mother board: publishes Smart LPG test messages with mosquitto_pub.
 
 .EXAMPLE
   .\scripts\trigger.ps1 online
-  .\scripts\trigger.ps1 low
-  .\scripts\trigger.ps1 normal -DeviceId device-999
+  .\scripts\trigger.ps1 gas-leak -DeviceId trigger-device-002
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('normal', 'low', 'critical', 'refill', 'gas-leak', 'gas-clear', 'unstable',
-        'duplicate', 'invalid', 'online', 'offline', 'reset')]
+    [ValidateSet('reset', 'online', 'offline', 'normal', 'low', 'critical', 'refill', 'gas-leak', 'gas-clear',
+        'tilt', 'flat', 'no-weight', 'late', 'duplicate', 'invalid')]
     [string]$Scenario,
 
     [ValidatePattern('^[A-Za-z0-9_-]{1,64}$')]
-    [string]$DeviceId = 'device-001',
+    [string]$DeviceId = 'trigger-device-001',
 
     [string]$BrokerHost = '127.0.0.1',
     [int]$Port = 1883,
@@ -29,105 +23,62 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$stateDir = Join-Path $env:TEMP 'smartlpg-sim'
-$statePath = Join-Path $stateDir "$DeviceId.json"
-$lastPath = Join-Path $stateDir "$DeviceId.last.json"
-$payloadPath = Join-Path $stateDir 'payload.json'
-$topicBase = "smartlpg/v1/devices/$DeviceId"
-$utf8NoBom = New-Object System.Text.UTF8Encoding $false
-$invariant = [System.Globalization.CultureInfo]::InvariantCulture
+$dir = Join-Path $env:TEMP 'smartlpg-sim'
+$statePath = Join-Path $dir "$DeviceId.json"
+$lastPath = Join-Path $dir "$DeviceId.last.json"
+$topic = "smartlpg/v1/devices/$DeviceId"
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
 
-New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
-
-function New-SimState {
-    [pscustomobject]@{
-        bootId               = 'sim-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
-        sequence             = 0
-        grossWeightKg        = 22.0
-        mq6RawAdc            = 300
-        mq6Status            = 'normal'
-        motherBatteryPercent = 92
-        childBatteryPercent  = 87
-    }
+function Write-NoBom([string]$Path, [string]$Text) {
+    # PowerShell 5.1 adds a BOM by default, which breaks JSON.parse.
+    [System.IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding $false))
 }
 
-function Write-Utf8File([string]$Path, [string]$Text) {
-    # No BOM: PowerShell 5.1 adds one by default, which breaks JSON.parse.
-    [System.IO.File]::WriteAllText($Path, $Text, $utf8NoBom)
-}
-
-function Save-SimState($State) {
-    Write-Utf8File $statePath ($State | ConvertTo-Json -Compress)
-}
-
-function Send-Mqtt {
-    param([string]$Topic, [string]$Json, [switch]$Retain)
-
+function Send-Message([string]$Subtopic, [string]$Json, [switch]$Retain) {
     # A file avoids PowerShell 5.1 mangling the quotes in -m "<json>".
-    Write-Utf8File $payloadPath $Json
-    $pubArgs = @('-h', $BrokerHost, '-p', "$Port", '-t', $Topic, '-q', '1', '-f', $payloadPath)
+    $file = Join-Path $dir 'payload.json'
+    Write-NoBom $file $Json
+    $pubArgs = @('-h', $BrokerHost, '-p', "$Port", '-t', "$topic/$Subtopic", '-q', '1', '-f', $file)
     if ($Retain) { $pubArgs += '-r' }
 
     & $MosquittoPub @pubArgs
     if ($LASTEXITCODE -ne 0) { throw "mosquitto_pub failed with exit code $LASTEXITCODE." }
-
-    Write-Host "Published '$Scenario' to $Topic"
+    Write-Host "$Scenario -> $topic/$Subtopic"
     Write-Host $Json
 }
 
-$state = if (Test-Path $statePath) { Get-Content -Raw -Path $statePath | ConvertFrom-Json } else { New-SimState }
+$state = [pscustomobject]@{ totalKg = 0.5; gas = 'normal'; tilt = 'flat'; angleDeg = 1.5 }
+if ($Scenario -ne 'reset' -and (Test-Path $statePath)) { $state = Get-Content -Raw $statePath | ConvertFrom-Json }
 
 switch ($Scenario) {
-    'reset' {
-        $state = New-SimState
-        Save-SimState $state
-        Write-Host "Simulator reset for $DeviceId (bootId $($state.bootId), 22.0 kg, gas normal)."
-        return
-    }
-    'online' { Send-Mqtt "$topicBase/status" '{"schemaVersion":1,"status":"online"}' -Retain; return }
-    'offline' { Send-Mqtt "$topicBase/status" '{"schemaVersion":1,"status":"offline"}' -Retain; return }
-    'invalid' { Send-Mqtt "$topicBase/telemetry" '{"schemaVersion":1,"bootId":"sim-invalid","sequence":-1}'; return }
+    'reset' { Write-NoBom $statePath ($state | ConvertTo-Json -Compress); Write-Host "Simulator reset for $DeviceId."; return }
+    'online' { Send-Message 'connection' '{"connection":"online"}' -Retain; return }
+    'offline' { Send-Message 'connection' '{"connection":"offline"}' -Retain; return }
+    'invalid' { Send-Message 'telemetry' '{"sentAt":"not-a-time"}'; return }
     'duplicate' {
-        if (-not (Test-Path $lastPath)) { throw 'No telemetry to resend yet. Publish another scenario first.' }
-        Send-Mqtt "$topicBase/telemetry" ([System.IO.File]::ReadAllText($lastPath))
+        if (-not (Test-Path $lastPath)) { throw 'Nothing to resend yet. Publish a reading first.' }
+        Send-Message 'telemetry' ([System.IO.File]::ReadAllText($lastPath))
         return
     }
-    'normal' { $state.grossWeightKg = [math]::Round([double]$state.grossWeightKg - 0.1, 2) }
-    'low' { $state.grossWeightKg = 15.8 }       # 16.4 %
-    'critical' { $state.grossWeightKg = 14.8 }  # 7.3 %
-    'refill' { $state.grossWeightKg = 25.0 }    # 100 %
-    'gas-leak' { $state.mq6Status = 'alarm'; $state.mq6RawAdc = 3200 }
-    'gas-clear' { $state.mq6Status = 'normal'; $state.mq6RawAdc = 300 }
-    'unstable' { }                              # one-off: cylinder lifted, see below
+    'normal' { $state.totalKg = [math]::Round([double]$state.totalKg - 0.005, 3) }
+    'low' { $state.totalKg = 0.045 }
+    'critical' { $state.totalKg = 0.02 }
+    'refill' { $state.totalKg = 0.5 }
+    'gas-leak' { $state.gas = 'alarm' }
+    'gas-clear' { $state.gas = 'normal' }
+    'tilt' { $state.tilt = 'tilted'; $state.angleDeg = 35 }
+    'flat' { $state.tilt = 'flat'; $state.angleDeg = 1.5 }
 }
 
-$unstable = $Scenario -eq 'unstable'
-$grossWeightKg = if ($unstable) { 3.0 } else { [double]$state.grossWeightKg }
-$state.sequence = [int]$state.sequence + 1
+$sentAt = [DateTime]::UtcNow
+if ($Scenario -eq 'late') { $sentAt = $sentAt.AddSeconds(-60) }
 
-$payload = [ordered]@{
-    schemaVersion = 1
-    bootId        = $state.bootId
-    sequence      = $state.sequence
-    sentAt        = [DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", $invariant)
-    power         = [ordered]@{
-        motherBatteryPercent = $state.motherBatteryPercent
-        childBatteryPercent  = $state.childBatteryPercent
-    }
-    sensors       = [ordered]@{
-        loadCell = [ordered]@{
-            grossWeightKg = $grossWeightKg
-            rawCounts     = [int][math]::Round($grossWeightKg * 10000)
-            stable        = -not $unstable
-        }
-        mq6      = [ordered]@{
-            rawAdc = $state.mq6RawAdc
-            status = $state.mq6Status
-        }
-    }
-}
+$reading = [ordered]@{ sentAt = $sentAt.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", [Globalization.CultureInfo]::InvariantCulture) }
+if ($Scenario -ne 'no-weight') { $reading.weight = @{ totalKg = [double]$state.totalKg } }
+$reading.gas = @{ status = $state.gas }
+$reading.tilt = [ordered]@{ angleDeg = [double]$state.angleDeg; status = $state.tilt }
 
-$json = $payload | ConvertTo-Json -Depth 5 -Compress
-Send-Mqtt "$topicBase/telemetry" $json
-Save-SimState $state
-Write-Utf8File $lastPath $json
+$json = $reading | ConvertTo-Json -Depth 3 -Compress
+Send-Message 'telemetry' $json
+Write-NoBom $statePath ($state | ConvertTo-Json -Compress)
+Write-NoBom $lastPath $json

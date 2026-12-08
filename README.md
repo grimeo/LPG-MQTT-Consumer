@@ -1,6 +1,6 @@
 # lpg-worker
 
-MQTT → Firestore worker for Smart LPG. It stores raw ESP32 readings, keeps each device's `latest` values fresh and raises alarms with notifications. Contract: [smart-lpg-data-contract-v1.md](smart-lpg-data-contract-v1.md).
+MQTT → Firestore worker for Smart LPG. It stores every reading the mother publishes, keeps each device's `latest` fresh and writes events. Contract: [mqtt-firestore-contract.md](mqtt-firestore-contract.md).
 
 ## Setup
 
@@ -22,41 +22,32 @@ FIREBASE_SERVICE_ACCOUNT_PATH=credentials/<service-account>.json
 ## Run locally
 
 ```powershell
-mosquitto -c mosquitto-local.conf -v      # 1. broker
-bun run seed <your-firebase-auth-uid>     # 2. create/reset devices/device-001
-bun run dev                               # 3. worker (restarts on file changes)
+mosquitto -c mosquitto-local.conf -v                                       # 1. broker (or the Mosquitto service)
+bun run seed trigger-device-001 <firebase-auth-uid> "Trigger Device 001"   # 2. device doc
+bun run dev                                                                # 3. worker
 ```
 
-## Simulate the ESP32
+## Simulate the mother
 
-```powershell
-.\scripts\trigger.ps1 <scenario> [-DeviceId device-001] [-BrokerHost 127.0.0.1] [-Port 1883]
-```
+`.\scripts\trigger.ps1 <scenario> [-DeviceId trigger-device-001] [-BrokerHost 127.0.0.1] [-Port 1883]`
 
-| Scenario | Sends | Worker result |
+| Scenario | Sends | Worker logs |
 |---|---|---|
-| `reset` | nothing; new bootId, 22.0 kg, gas normal | n/a |
-| `online` / `offline` | retained status | `device_online` / `device_offline` on change |
-| `normal` | weight −0.1 kg | saved |
-| `low` | 15.8 kg (16.4%) | `low_lpg` |
-| `critical` | 14.8 kg (7.3%) | `critical_lpg` |
-| `refill` | 25.0 kg (100%) | LPG alarm clears |
-| `gas-leak` / `gas-clear` | mq6 `alarm` / `normal` | `gas_leak` / clears |
-| `unstable` | `stable:false`, 3.0 kg (one message) | saved, LPG not evaluated |
-| `duplicate` | last telemetry again | `duplicate` |
-| `invalid` | malformed payload | `rejected:sequence` |
-
-Example run: `reset`, `online`, `normal`, `low`, `low`, `critical`, `refill`, `gas-leak`, `gas-clear`, `offline`. Each alarm fires once.
+| `reset` | nothing; state back to 0.5 kg, gas normal, flat | |
+| `online` / `offline` | retained `connection` | `changed` (`device_online` / `device_offline`) |
+| `normal` / `low` / `critical` / `refill` | weight −0.005 / 0.045 / 0.02 / 0.5 kg | `saved` |
+| `gas-leak` / `gas-clear` | gas `alarm` / `normal` | `saved events=gas_leak` / `saved` |
+| `tilt` / `flat` | tilt `tilted` 35° / `flat` 1.5° | `saved events=scale_tilted` / `scale_flat` |
+| `no-weight` | one reading without `weight` | `saved` |
+| `late` | one reading dated 60 s ago | `saved-late` |
+| `duplicate` | the last reading again | `duplicate` |
+| `invalid` | `{"sentAt":"not-a-time"}` | `rejected:sentAt` |
 
 ## Scripts
 
 | Command | Does |
 |---|---|
 | `bun run dev` / `bun start` | run the worker |
-| `bun run seed <uid>` | create/reset `devices/device-001` (11 kg capacity, 14 kg tare) |
-| `bun test` | alarm logic tests |
+| `bun run seed <deviceId> <ownerUid> [name]` | create or reset a device doc (its readings and events are kept) |
+| `bun test` | parser and event tests |
 | `bun run typecheck` | type check |
-
-## Security rules
-
-`firestore.rules` lets owners read their devices, readings, events and notifications, and mark notifications read. Deploy with `firebase deploy --only firestore:rules`, or paste the file into the Firebase console.
