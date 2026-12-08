@@ -1,74 +1,42 @@
-import { Timestamp } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { db } from "../config/firebase";
-import { parseTelemetry } from "../contract/telemetry";
-import { isNewerThanLatest, readDevice } from "../db/devices";
-import { writeEvent } from "../db/events";
-import { evaluateTelemetry } from "../domain/alarms";
+import { parseReading } from "../contract/payload";
+import { readingEvents } from "../domain/alarms";
 
 export async function handleTelemetry(deviceId: string, payload: unknown) {
-  const parsed = parseTelemetry(payload);
+  const parsed = parseReading(payload);
   if (!parsed.ok) {
     console.warn(`[${deviceId}] telemetry rejected:${parsed.reason}`);
     return;
   }
 
-  const telemetry = parsed.data;
-  const readingId = `${telemetry.bootId}_${telemetry.sequence}`;
-  const sentAt = Timestamp.fromMillis(Date.parse(telemetry.sentAt));
-
+  const { sentAt, ...values } = parsed.data;
+  const sentAtTime = Timestamp.fromMillis(Date.parse(sentAt));
   const deviceRef = db.collection("devices").doc(deviceId);
-  const readingRef = deviceRef.collection("readings").doc(readingId);
+  const readingRef = deviceRef.collection("readings").doc(sentAt);
 
   const result = await db.runTransaction(async (transaction) => {
-    const readingSnapshot = await transaction.get(readingRef);
-    if (readingSnapshot.exists) return "duplicate";
+    const [reading, device] = await transaction.getAll(readingRef, deviceRef);
+    if (reading?.exists) return "duplicate";
+    if (!device?.exists) return "unknown-device";
 
-    const deviceSnapshot = await transaction.get(deviceRef);
-    if (!deviceSnapshot.exists) return "unknown-device";
+    transaction.create(readingRef, { ...values, receivedAt: FieldValue.serverTimestamp() });
 
-    const device = readDevice(deviceSnapshot.data());
-    if (!device) return "invalid-device-config";
+    // A late (older) reading is history only: it must not replace latest or fire events.
+    const latest = device.get("latest");
+    if (latest && sentAtTime.toMillis() <= latest.sentAt.toMillis()) return "saved-late";
 
-    const receivedAt = Timestamp.now();
-    const raw = {
-      bootId: telemetry.bootId,
-      sequence: telemetry.sequence,
-      sentAt,
-      receivedAt,
-      power: telemetry.power,
-      sensors: telemetry.sensors,
-    };
-
-    transaction.create(readingRef, { schemaVersion: telemetry.schemaVersion, ...raw });
-
-    // A late (older) message is history only: it must not overwrite latest or raise alarms.
-    if (!isNewerThanLatest(device.latest, telemetry, sentAt)) {
-      transaction.update(deviceRef, { lastSeenAt: receivedAt, updatedAt: receivedAt });
-      return "saved-late";
-    }
-
-    const { alarmState, events } = evaluateTelemetry(device.alarmState, telemetry, device);
-
+    const events = readingEvents({ gas: latest?.gas?.status, tilt: latest?.tilt?.status }, parsed.data);
     transaction.update(deviceRef, {
-      latest: raw,
-      lastSeenAt: receivedAt,
-      alarmState,
-      updatedAt: receivedAt,
+      latest: { sentAt: sentAtTime, ...values },
+      updatedAt: FieldValue.serverTimestamp(),
     });
-
-    for (const event of events) {
-      writeEvent(transaction, {
-        deviceRef,
-        ownerUid: device.ownerUid,
-        event,
-        occurredAt: sentAt,
-        createdAt: receivedAt,
-      });
+    for (const type of events) {
+      transaction.create(deviceRef.collection("events").doc(), { type, occurredAt: sentAtTime, read: false });
     }
-
-    return events.length ? `saved events=${events.map((e) => e.type).join(",")}` : "saved";
+    return events.length ? `saved events=${events.join(",")}` : "saved";
   });
 
   const log = result.startsWith("saved") ? console.log : console.warn;
-  log(`[${deviceId}] telemetry ${readingId} ${result}`);
+  log(`[${deviceId}] telemetry ${sentAt} ${result}`);
 }
