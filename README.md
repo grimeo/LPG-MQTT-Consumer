@@ -8,17 +8,19 @@ MQTT → Firestore worker for Smart LPG. It stores every reading the mother publ
 bun install
 ```
 
-`.env` (Bun loads it automatically):
+One `.env` for local runs and deploys (Bun loads it automatically):
 
 ```env
-MQTT_BROKER_URL=mqtt://127.0.0.1:1883
-MQTT_CLIENT_ID=lpg-worker-local        # fixed: keeps the broker session between restarts
-MQTT_USERNAME=
+MQTT_BROKER_URL=mqtts://<cluster>.s1.eu.hivemq.cloud:8883   # local Mosquitto: mqtt://127.0.0.1:1883
+MQTT_CLIENT_ID=lpg-worker              # fixed: keeps the broker session between restarts; the deploy adds -ec2
+MQTT_USERNAME=                         # the worker's own HiveMQ credentials
 MQTT_PASSWORD=
 FIREBASE_SERVICE_ACCOUNT_PATH=credentials/<service-account>.json
 # or FIREBASE_SERVICE_ACCOUNT_BASE64=<base64 of the JSON>   (takes priority)
-NODE_ENV=production                    # on EC2: logs as JSON lines; leave empty locally for readable lines
+NODE_ENV=                              # empty locally for readable lines; the deploy sets production (JSON lines)
 LOG_LEVEL=info                         # optional
+EC2_HOST=                              # deploy only: the instance's public IP
+EC2_KEY_PATH=                          # deploy only: the .pem key
 ```
 
 ## Run locally
@@ -52,5 +54,9 @@ bun run dev                                                                # 3. 
 |---|---|
 | `bun run dev` / `bun start` | run the worker |
 | `bun run seed <deviceId> <ownerUid> [name]` | create a device doc or add an owner and set its name (worker fields, readings and events are kept) |
+| `bun run deploy` | deploy to EC2 with the `.env` values |
+| `ssh -i <EC2_KEY_PATH> ubuntu@<EC2_HOST> journalctl -u lpg-worker -f` | live logs on EC2 |
 | `bun test` | parser and event tests |
 | `bun run typecheck` | type check |
+
+SSH refused: run `icacls <pem> /inheritance:r /grant:r "$env:USERNAME:(R)"` once, or allow your current IP for SSH in the EC2 security group.

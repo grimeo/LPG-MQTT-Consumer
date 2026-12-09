@@ -7,6 +7,7 @@
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
     "seed": "bun scripts/seed-firestore.ts",
+    "deploy": "bun scripts/deploy.ts",
     "test": "bun test",
     "typecheck": "bun check"
   },

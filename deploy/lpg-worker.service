@@ -1,0 +1,15 @@
+[Unit]
+Description=Smart LPG MQTT-to-Firestore worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/lpg-worker
+EnvironmentFile=/etc/lpg-worker.env
+ExecStart=/home/ubuntu/.bun/bin/bun src/index.ts
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
