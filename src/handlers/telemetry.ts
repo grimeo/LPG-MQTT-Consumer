@@ -18,29 +18,30 @@ export async function handleTelemetry(deviceId: string, payload: unknown) {
   const deviceRef = db.collection("devices").doc(deviceId);
   const readingRef = deviceRef.collection("readings").doc(sentAt);
 
-  const result = await db.runTransaction(async (transaction) => {
+  const { result, registered } = await db.runTransaction(async (transaction) => {
     const [reading, device] = await transaction.getAll(readingRef, deviceRef);
-    if (reading?.exists) return "duplicate";
-    if (!device?.exists) return "unknown-device";
+    if (reading?.exists) return { result: "duplicate", registered: false };
+    const registered = !device?.exists;
 
     transaction.create(readingRef, { ...values, receivedAt: FieldValue.serverTimestamp() });
 
     // A late (older) reading is history only: it must not replace latest or fire events.
-    const latest = device.get("latest");
-    if (latest && sentAtTime.toMillis() <= latest.sentAt.toMillis()) return "saved-late";
+    const latest = device?.get("latest");
+    if (latest && sentAtTime.toMillis() <= latest.sentAt.toMillis()) return { result: "saved-late", registered };
 
     const previous = { gas: latest?.gas?.status, tilt: latest?.tilt?.status, level: latest?.weight?.level };
     const events = readingEvents(previous, parsed.data);
-    transaction.update(deviceRef, {
-      latest: { sentAt: sentAtTime, ...values },
-      updatedAt: FieldValue.serverTimestamp(),
-    });
+    const fields = { latest: { sentAt: sentAtTime, ...values }, updatedAt: FieldValue.serverTimestamp() };
+    if (registered) transaction.create(deviceRef, fields);
+    else transaction.update(deviceRef, fields);
     for (const type of events) {
       transaction.create(deviceRef.collection("events").doc(), { type, occurredAt: sentAtTime, read: false });
     }
-    return events.length ? `saved events=${events.join(",")}` : "saved";
+    return { result: events.length ? `saved events=${events.join(",")}` : "saved", registered };
   });
 
-  const hint = result === "unknown-device" ? { hint: `not in Firestore: bun run seed ${deviceId} <ownerUid>` } : {};
-  logger.log(result.startsWith("saved") ? "info" : "warn", "telemetry", { deviceId, sentAt, result, ...hint });
+  if (registered) {
+    logger.info("device registered", { deviceId, hint: `no owner yet: claim it in the dashboard, or bun run seed ${deviceId} <ownerUid>` });
+  }
+  logger.log(result.startsWith("saved") ? "info" : "warn", "telemetry", { deviceId, sentAt, result });
 }

@@ -70,12 +70,12 @@ devices/{deviceId}/events/{auto-id}
 ## 4. Worker
 
 **Telemetry**, one transaction:
-1. Duplicate (`readings/{sentAt}` exists) or unknown device → log and drop.
+1. Duplicate (`readings/{sentAt}` exists) → log and drop. No device doc → this write creates it (no owner until claimed or seeded).
 2. Store the reading.
 3. Not newer than `latest.sentAt` → stop: history only.
 4. Replace `latest`, set `updatedAt`, write the events below.
 
-**Connection:** writes `connection`, `updatedAt` and an event only when the value changes, because retained messages replay on every worker restart. Telemetry never changes `connection`.
+**Connection:** writes `connection`, `updatedAt` and an event only when the value changes, because retained messages replay on every worker restart, so a retained `offline` for an unknown ID writes nothing. Telemetry never changes `connection`.
 
 ## 5. Events
 

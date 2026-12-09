@@ -53,7 +53,7 @@ bun run dev                                                                # 3. 
 | Command | Does |
 |---|---|
 | `bun run dev` / `bun start` | run the worker |
-| `bun run seed <deviceId> <ownerUid> [name]` | create a device doc or add an owner and set its name (worker fields, readings and events are kept) |
+| `bun run seed <deviceId> <ownerUid> [name]` | create a device doc or add an owner and set its name (worker fields, readings and events are kept; devices also register themselves on their first reading) |
 | `bun run deploy` | deploy to EC2 with the `.env` values |
 | `ssh -i <EC2_KEY_PATH> ubuntu@<EC2_HOST> journalctl -u lpg-worker -f` | live logs on EC2 |
 | `bun test` | parser and event tests |

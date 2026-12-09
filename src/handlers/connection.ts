@@ -14,20 +14,22 @@ export async function handleConnection(deviceId: string, payload: unknown) {
   const connection = parsed.data;
   const deviceRef = db.collection("devices").doc(deviceId);
 
-  const result = await db.runTransaction(async (transaction) => {
+  const { result, registered } = await db.runTransaction(async (transaction) => {
     const device = await transaction.get(deviceRef);
-    if (!device.exists) return "unknown-device";
 
     // Retained messages replay on every worker restart, so only a change is written.
     const type = connectionEvent(device.get("connection"), connection);
-    if (!type) return "unchanged";
+    if (!type) return { result: "unchanged", registered: false };
 
     const now = FieldValue.serverTimestamp();
-    transaction.update(deviceRef, { connection, updatedAt: now });
+    if (device.exists) transaction.update(deviceRef, { connection, updatedAt: now });
+    else transaction.create(deviceRef, { connection, updatedAt: now });
     transaction.create(deviceRef.collection("events").doc(), { type, occurredAt: now, read: false });
-    return "changed";
+    return { result: "changed", registered: !device.exists };
   });
 
-  const hint = result === "unknown-device" ? { hint: `not in Firestore: bun run seed ${deviceId} <ownerUid>` } : {};
-  logger.log(result === "unknown-device" ? "warn" : "info", "connection", { deviceId, connection, result, ...hint });
+  if (registered) {
+    logger.info("device registered", { deviceId, hint: `no owner yet: claim it in the dashboard, or bun run seed ${deviceId} <ownerUid>` });
+  }
+  logger.info("connection", { deviceId, connection, result });
 }
