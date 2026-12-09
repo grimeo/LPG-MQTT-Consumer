@@ -48,6 +48,6 @@ bun run dev                                                                # 3. 
 | Command | Does |
 |---|---|
 | `bun run dev` / `bun start` | run the worker |
-| `bun run seed <deviceId> <ownerUid> [name]` | create a device doc or update its owner and name (worker fields, readings and events are kept) |
+| `bun run seed <deviceId> <ownerUid> [name]` | create a device doc or add an owner and set its name (worker fields, readings and events are kept) |
 | `bun test` | parser and event tests |
 | `bun run typecheck` | type check |

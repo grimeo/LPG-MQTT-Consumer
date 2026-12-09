@@ -37,8 +37,11 @@ A present group must be complete. Unknown fields are dropped. An invalid message
 ## 3. Firestore
 
 ```text
+users/{uid}
+  email, createdAt, deviceId?   lpg-core-api
+
 devices/{deviceId}
-  ownerUid, name      config (bun run seed)
+  ownerUids, name     config (bun run seed, lpg-core-api claim)
   connection          "online" | "offline"
   latest              { sentAt: Timestamp, weight?, gas, tilt? }   newest reading as published
   updatedAt           server time of the worker's last write to this doc

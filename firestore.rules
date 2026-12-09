@@ -1,17 +1,21 @@
 rules_version = '2';
 
-// Only the worker writes device data, through the Admin SDK, which bypasses these rules.
-// Owners read their devices and may mark events read.
+// The worker, the seed and lpg-core-api write through the Admin SDK, which bypasses these rules.
+// Owners read their devices and may mark events read; a user reads only their own users/{uid}.
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function ownsDevice(deviceId) {
       return request.auth != null
-        && get(/databases/$(database)/documents/devices/$(deviceId)).data.ownerUid == request.auth.uid;
+        && request.auth.uid in get(/databases/$(database)/documents/devices/$(deviceId)).data.ownerUids;
+    }
+
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
     }
 
     match /devices/{deviceId} {
-      allow read: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+      allow read: if request.auth != null && request.auth.uid in resource.data.ownerUids;
 
       match /readings/{readingId} {
         allow read: if ownsDevice(deviceId);
