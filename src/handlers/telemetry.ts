@@ -13,21 +13,24 @@ export async function handleTelemetry(deviceId: string, payload: unknown) {
   }
 
   const { sentAt, weight, ...rest } = parsed.data;
+  logger.info("telemetry processing", { deviceId, sentAt });
   const values = weight ? { ...rest, weight: weightValues(weight) } : rest;
   const sentAtTime = Timestamp.fromMillis(Date.parse(sentAt));
   const deviceRef = db.collection("devices").doc(deviceId);
   const readingRef = deviceRef.collection("readings").doc(sentAt);
 
-  const { result, registered } = await db.runTransaction(async (transaction) => {
+  const { registered, wrote, events } = await db.runTransaction(async (transaction) => {
     const [reading, device] = await transaction.getAll(readingRef, deviceRef);
-    if (reading?.exists) return { result: "duplicate", registered: false };
+    if (reading?.exists) return { registered: false, wrote: [], events: [] };
     const registered = !device?.exists;
 
     transaction.create(readingRef, { ...values, receivedAt: FieldValue.serverTimestamp() });
 
     // A late (older) reading is history only: it must not replace latest or fire events.
     const latest = device?.get("latest");
-    if (latest && sentAtTime.toMillis() <= latest.sentAt.toMillis()) return { result: "saved-late", registered };
+    if (latest && sentAtTime.toMillis() <= latest.sentAt.toMillis()) {
+      return { registered, wrote: [`readings/${sentAt}`], events: [] };
+    }
 
     const previous = { gas: latest?.gas?.status, tilt: latest?.tilt?.status, level: latest?.weight?.level };
     const events = readingEvents(previous, parsed.data);
@@ -37,11 +40,12 @@ export async function handleTelemetry(deviceId: string, payload: unknown) {
     for (const type of events) {
       transaction.create(deviceRef.collection("events").doc(), { type, occurredAt: sentAtTime, read: false });
     }
-    return { result: events.length ? `saved events=${events.join(",")}` : "saved", registered };
+    return { registered, wrote: [`readings/${sentAt}`, "latest"], events };
   });
 
   if (registered) {
     logger.info("device registered", { deviceId, hint: `no owner yet: claim it in the dashboard, or bun run seed ${deviceId} <ownerUid>` });
   }
-  logger.log(result.startsWith("saved") ? "info" : "warn", "telemetry", { deviceId, sentAt, result });
+  if (wrote.length) logger.info("telemetry saved", { deviceId, sentAt, wrote, events });
+  else logger.info("telemetry skipped", { deviceId, sentAt, result: "duplicate" });
 }

@@ -35,18 +35,20 @@ bun run dev                                                                # 3. 
 
 `.\scripts\trigger.ps1 <scenario> [-DeviceId trigger-device-001] [-BrokerHost 127.0.0.1] [-Port 1883]`
 
+Each message logs `<kind> received`, `<kind> processing`, then the last line below.
+
 | Scenario | Sends | Worker logs |
 |---|---|---|
 | `reset` | nothing; state back to 0.5 kg, level normal, gas normal, flat | |
-| `online` / `offline` | retained `connection` | `changed` (`device_online` / `device_offline`) |
-| `normal` | weight −0.005 kg, level unchanged | `saved` |
-| `low` / `critical` / `refill` | 0.045 / 0.02 / 0.5 kg, level `low` / `critical` / `normal` | `saved events=lpg_low` / `lpg_critical` / `lpg_refilled` |
-| `gas-leak` / `gas-clear` | gas `alarm` / `normal` | `saved events=gas_leak` / `saved` |
-| `tilt` / `flat` | tilt `tilted` 35° / `flat` 1.5° | `saved events=scale_tilted` / `scale_flat` |
-| `no-weight` | one reading with only `weight.level` (scale error) | `saved` |
-| `late` | one reading dated 60 s ago | `saved-late` |
-| `duplicate` | the last reading again | `duplicate` |
-| `invalid` | `{"sentAt":"not-a-time"}` | `rejected:sentAt` |
+| `online` / `offline` | retained `connection` | `connection saved`, events `device_online` / `device_offline` |
+| `normal` | weight −0.005 kg, level unchanged | `telemetry saved` |
+| `low` / `critical` / `refill` | 0.045 / 0.02 / 0.5 kg, level `low` / `critical` / `normal` | `telemetry saved`, events `lpg_low` / `lpg_critical` / `lpg_refilled` |
+| `gas-leak` / `gas-clear` | gas `alarm` / `normal` | `telemetry saved`, events `gas_leak` / none |
+| `tilt` / `flat` | tilt `tilted` 35° / `flat` 1.5° | `telemetry saved`, events `scale_tilted` / `scale_flat` |
+| `no-weight` | one reading with only `weight.level` (scale error) | `telemetry saved` |
+| `late` | one reading dated 60 s ago | `telemetry saved`, wrote only `readings/…` |
+| `duplicate` | the last reading again | `telemetry skipped` (`duplicate`) |
+| `invalid` | `{"sentAt":"not-a-time"}` | `telemetry rejected` (`sentAt`) |
 
 ## Scripts
 

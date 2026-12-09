@@ -16,6 +16,7 @@ async function route(topic: string, payload: Buffer | string) {
     return;
   }
   const [, deviceId, kind] = match as unknown as [string, string, keyof typeof handlers];
+  logger.info(`${kind} received`, { deviceId });
 
   let json: unknown;
   try {
