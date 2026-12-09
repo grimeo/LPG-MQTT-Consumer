@@ -23,7 +23,17 @@ EC2_HOST=                              # deploy only: the instance's public IP
 EC2_KEY_PATH=                          # deploy only: the .pem key
 ```
 
+| Key | Where to get it |
+|---|---|
+| `MQTT_BROKER_URL` | HiveMQ Cloud → your cluster → Overview → host; `mqtts://<host>:8883` |
+| `MQTT_USERNAME`, `MQTT_PASSWORD` | HiveMQ Cloud → Access Management → Credentials (the worker's) |
+| `FIREBASE_SERVICE_ACCOUNT_PATH` | Firebase console → Project settings → Service accounts → Generate new private key; save it in `credentials/` |
+| `EC2_HOST` | AWS console (Sydney) → EC2 → Instances → Public IPv4 address; changes after a stop/start |
+| `EC2_KEY_PATH` | the instance's `.pem` (from the owner) |
+
 ## Run locally
+
+`.env` points at HiveMQ; local Mosquitto is only for `trigger.ps1`:
 
 ```powershell
 mosquitto -c mosquitto-local.conf -v                                       # 1. broker (or the Mosquitto service)
@@ -50,6 +60,55 @@ Each message logs `<kind> received`, `<kind> processing`, then the last line bel
 | `duplicate` | the last reading again | `telemetry skipped` (`duplicate`) |
 | `invalid` | `{"sentAt":"not-a-time"}` | `telemetry rejected` (`sentAt`) |
 
+## Deploy (EC2)
+
+Needs the `.env` and the `.pem` from the owner, shared privately.
+
+```powershell
+bun run deploy
+```
+
+A good deploy ends with `MQTT connected` and `MQTT subscribed`, then prints the live-logs command. SSH refused: run `icacls <pem> /inheritance:r /grant:r "$env:USERNAME:(R)"` once, or check the EC2 security group allows SSH.
+
+## Logs on EC2
+
+From a terminal:
+
+```powershell
+$KEY = "C:\Users\<you>\Downloads\lpg-worker.pem"
+$EC2 = "ubuntu@<EC2_HOST>"
+ssh -i $KEY $EC2 journalctl -u lpg-worker -f                           # live (Ctrl+C stops watching, not the worker)
+ssh -i $KEY $EC2 journalctl -u lpg-worker -n 100 --no-pager            # last 100 lines
+ssh -i $KEY $EC2 "journalctl -u lpg-worker --since '10 min ago' --no-pager"
+ssh -i $KEY $EC2 "journalctl -u lpg-worker -f | grep <deviceId>"       # one device
+ssh -i $KEY $EC2 systemctl status lpg-worker                           # running?
+ssh -i $KEY $EC2 sudo systemctl restart lpg-worker
+```
+
+From the AWS console (no `.pem`, needs a login to the AWS account):
+
+1. console.aws.amazon.com → region **Asia Pacific (Sydney)**
+2. EC2 → **Instances** → select the instance → **Connect**
+3. **EC2 Instance Connect** tab → user `ubuntu` → **Connect**
+4. Run the commands above without `ssh -i …`, e.g. `journalctl -u lpg-worker -f`
+
+| Line | Means |
+|---|---|
+| `received` → `processing` → `saved` | stored (`wrote`, `events`) |
+| `device registered` | new device, no owner yet: claim it in the dashboard or seed it |
+| `skipped` / `rejected` | duplicate / bad payload (`reason`) |
+| `MQTT broker unreachable` | network or broker down; it keeps retrying |
+
+## Lost the `.pem`
+
+AWS can't download it again. Make a new one and let the instance accept it:
+
+1. EC2 → **Key pairs** → **Create key pair** (RSA, `.pem`)
+2. On your PC: `ssh-keygen -y -f <new>.pem` prints its public key
+3. In the browser terminal (EC2 Instance Connect): `echo "<public key>" >> ~/.ssh/authorized_keys`
+
+Then set `EC2_KEY_PATH` to the new file.
+
 ## Scripts
 
 | Command | Does |
@@ -57,8 +116,5 @@ Each message logs `<kind> received`, `<kind> processing`, then the last line bel
 | `bun run dev` / `bun start` | run the worker |
 | `bun run seed <deviceId> <ownerUid> [name]` | create a device doc or add an owner and set its name (worker fields, readings and events are kept; devices also register themselves on their first reading) |
 | `bun run deploy` | deploy to EC2 with the `.env` values |
-| `ssh -i <EC2_KEY_PATH> ubuntu@<EC2_HOST> journalctl -u lpg-worker -f` | live logs on EC2 |
 | `bun test` | parser and event tests |
 | `bun run typecheck` | type check |
-
-SSH refused: run `icacls <pem> /inheritance:r /grant:r "$env:USERNAME:(R)"` once, or allow your current IP for SSH in the EC2 security group.
