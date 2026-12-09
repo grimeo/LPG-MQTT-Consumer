@@ -35,12 +35,13 @@ bun run dev                                                                # 3. 
 
 | Scenario | Sends | Worker logs |
 |---|---|---|
-| `reset` | nothing; state back to 0.5 kg, gas normal, flat | |
+| `reset` | nothing; state back to 0.5 kg, level normal, gas normal, flat | |
 | `online` / `offline` | retained `connection` | `changed` (`device_online` / `device_offline`) |
-| `normal` / `low` / `critical` / `refill` | weight −0.005 / 0.045 / 0.02 / 0.5 kg | `saved` |
+| `normal` | weight −0.005 kg, level unchanged | `saved` |
+| `low` / `critical` / `refill` | 0.045 / 0.02 / 0.5 kg, level `low` / `critical` / `normal` | `saved events=lpg_low` / `lpg_critical` / `lpg_refilled` |
 | `gas-leak` / `gas-clear` | gas `alarm` / `normal` | `saved events=gas_leak` / `saved` |
 | `tilt` / `flat` | tilt `tilted` 35° / `flat` 1.5° | `saved events=scale_tilted` / `scale_flat` |
-| `no-weight` | one reading without `weight` | `saved` |
+| `no-weight` | one reading with only `weight.level` (scale error) | `saved` |
 | `late` | one reading dated 60 s ago | `saved-late` |
 | `duplicate` | the last reading again | `duplicate` |
 | `invalid` | `{"sentAt":"not-a-time"}` | `rejected:sentAt` |

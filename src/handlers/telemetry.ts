@@ -3,6 +3,7 @@ import { db } from "../config/firebase";
 import { logger } from "../logger";
 import { parseReading } from "../contract/payload";
 import { readingEvents } from "../domain/alarms";
+import { weightValues } from "../domain/values";
 
 export async function handleTelemetry(deviceId: string, payload: unknown) {
   const parsed = parseReading(payload);
@@ -11,7 +12,8 @@ export async function handleTelemetry(deviceId: string, payload: unknown) {
     return;
   }
 
-  const { sentAt, ...values } = parsed.data;
+  const { sentAt, weight, ...rest } = parsed.data;
+  const values = weight ? { ...rest, weight: weightValues(weight) } : rest;
   const sentAtTime = Timestamp.fromMillis(Date.parse(sentAt));
   const deviceRef = db.collection("devices").doc(deviceId);
   const readingRef = deviceRef.collection("readings").doc(sentAt);
@@ -27,7 +29,8 @@ export async function handleTelemetry(deviceId: string, payload: unknown) {
     const latest = device.get("latest");
     if (latest && sentAtTime.toMillis() <= latest.sentAt.toMillis()) return "saved-late";
 
-    const events = readingEvents({ gas: latest?.gas?.status, tilt: latest?.tilt?.status }, parsed.data);
+    const previous = { gas: latest?.gas?.status, tilt: latest?.tilt?.status, level: latest?.weight?.level };
+    const events = readingEvents(previous, parsed.data);
     transaction.update(deviceRef, {
       latest: { sentAt: sentAtTime, ...values },
       updatedAt: FieldValue.serverTimestamp(),

@@ -47,8 +47,9 @@ function Send-Message([string]$Subtopic, [string]$Json, [switch]$Retain) {
     Write-Host $Json
 }
 
-$state = [pscustomobject]@{ totalKg = 0.5; gas = 'normal'; tilt = 'flat'; angleDeg = 1.5 }
+$state = [pscustomobject]@{ totalKg = 0.5; level = 'normal'; gas = 'normal'; tilt = 'flat'; angleDeg = 1.5 }
 if ($Scenario -ne 'reset' -and (Test-Path $statePath)) { $state = Get-Content -Raw $statePath | ConvertFrom-Json }
+if (-not $state.PSObject.Properties['level']) { $state | Add-Member -NotePropertyName level -NotePropertyValue 'normal' }
 
 switch ($Scenario) {
     'reset' { Write-NoBom $statePath ($state | ConvertTo-Json -Compress); Write-Host "Simulator reset for $DeviceId."; return }
@@ -61,9 +62,9 @@ switch ($Scenario) {
         return
     }
     'normal' { $state.totalKg = [math]::Round([double]$state.totalKg - 0.005, 3) }
-    'low' { $state.totalKg = 0.045 }
-    'critical' { $state.totalKg = 0.02 }
-    'refill' { $state.totalKg = 0.5 }
+    'low' { $state.totalKg = 0.045; $state.level = 'low' }
+    'critical' { $state.totalKg = 0.02; $state.level = 'critical' }
+    'refill' { $state.totalKg = 0.5; $state.level = 'normal' }
     'gas-leak' { $state.gas = 'alarm' }
     'gas-clear' { $state.gas = 'normal' }
     'tilt' { $state.tilt = 'tilted'; $state.angleDeg = 35 }
@@ -74,7 +75,9 @@ $sentAt = [DateTime]::UtcNow
 if ($Scenario -eq 'late') { $sentAt = $sentAt.AddSeconds(-60) }
 
 $reading = [ordered]@{ sentAt = $sentAt.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", [Globalization.CultureInfo]::InvariantCulture) }
-if ($Scenario -ne 'no-weight') { $reading.weight = @{ totalKg = [double]$state.totalKg } }
+$reading.weight = [ordered]@{}
+if ($Scenario -ne 'no-weight') { $reading.weight.totalKg = [double]$state.totalKg }
+$reading.weight.level = $state.level
 $reading.gas = @{ status = $state.gas }
 $reading.tilt = [ordered]@{ angleDeg = [double]$state.angleDeg; status = $state.tilt }
 
