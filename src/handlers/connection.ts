@@ -28,5 +28,6 @@ export async function handleConnection(deviceId: string, payload: unknown) {
     return "changed";
   });
 
-  logger.log(result === "unknown-device" ? "warn" : "info", "connection", { deviceId, connection, result });
+  const hint = result === "unknown-device" ? { hint: `not in Firestore: bun run seed ${deviceId} <ownerUid>` } : {};
+  logger.log(result === "unknown-device" ? "warn" : "info", "connection", { deviceId, connection, result, ...hint });
 }

@@ -41,5 +41,6 @@ export async function handleTelemetry(deviceId: string, payload: unknown) {
     return events.length ? `saved events=${events.join(",")}` : "saved";
   });
 
-  logger.log(result.startsWith("saved") ? "info" : "warn", "telemetry", { deviceId, sentAt, result });
+  const hint = result === "unknown-device" ? { hint: `not in Firestore: bun run seed ${deviceId} <ownerUid>` } : {};
+  logger.log(result.startsWith("saved") ? "info" : "warn", "telemetry", { deviceId, sentAt, result, ...hint });
 }
