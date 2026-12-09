@@ -2,6 +2,7 @@ import mqtt from "mqtt";
 import { env } from "../config/env";
 import { handleConnection } from "../handlers/connection";
 import { handleTelemetry } from "../handlers/telemetry";
+import { errorFields, logger } from "../logger";
 
 const TOPICS = ["smartlpg/v1/devices/+/telemetry", "smartlpg/v1/devices/+/connection"];
 const TOPIC = /^smartlpg\/v1\/devices\/([A-Za-z0-9_-]{1,64})\/(telemetry|connection)$/;
@@ -11,7 +12,7 @@ const handlers = { telemetry: handleTelemetry, connection: handleConnection };
 async function route(topic: string, payload: Buffer | string) {
   const match = TOPIC.exec(topic);
   if (!match) {
-    console.warn(`Ignored message on unexpected topic: ${topic}`);
+    logger.warn("ignored topic", { topic });
     return;
   }
   const [, deviceId, kind] = match as unknown as [string, string, keyof typeof handlers];
@@ -21,14 +22,14 @@ async function route(topic: string, payload: Buffer | string) {
     // Windows tools may prepend a UTF-8 BOM.
     json = JSON.parse(payload.toString().replace(/^﻿/, ""));
   } catch {
-    console.warn(`[${deviceId}] ${kind} rejected:invalid-json`);
+    logger.warn(`${kind} rejected`, { deviceId, reason: "invalid-json" });
     return;
   }
 
   try {
     await handlers[kind](deviceId, json);
   } catch (error) {
-    console.error(`[${deviceId}] ${kind} failed:`, error);
+    logger.error(`${kind} failed`, { deviceId, ...errorFields(error) });
   }
 }
 
@@ -48,18 +49,18 @@ export function startMqtt() {
   };
 
   client.on("connect", (connack) => {
-    console.log(`Connected to MQTT broker (session present: ${connack.sessionPresent}).`);
+    logger.info("MQTT connected", { sessionPresent: connack.sessionPresent });
     client.subscribe(TOPICS, { qos: 1 }, (error) => {
-      if (error) console.error("Subscription failed:", error.message);
-      else console.log(`Subscribed: ${TOPICS.join(", ")}`);
+      if (error) logger.error("MQTT subscribe failed", errorFields(error));
+      else logger.info("MQTT subscribed", { topics: TOPICS });
     });
   });
-  client.on("reconnect", () => console.log("Reconnecting to MQTT broker..."));
-  client.on("offline", () => console.warn("MQTT broker unreachable."));
-  client.on("error", (error) => console.error("MQTT error:", error.message));
+  client.on("reconnect", () => logger.info("MQTT reconnecting"));
+  client.on("offline", () => logger.warn("MQTT broker unreachable"));
+  client.on("error", (error) => logger.error("MQTT error", errorFields(error)));
 
   const shutdown = (signal: string) => {
-    console.log(`${signal} received, closing MQTT connection...`);
+    logger.info("shutting down", { signal });
     client.end(false, {}, () => process.exit(0));
   };
   process.once("SIGINT", () => shutdown("SIGINT"));

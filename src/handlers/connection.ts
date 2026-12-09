@@ -1,12 +1,13 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { db } from "../config/firebase";
+import { logger } from "../logger";
 import { parseConnection } from "../contract/payload";
 import { connectionEvent } from "../domain/alarms";
 
 export async function handleConnection(deviceId: string, payload: unknown) {
   const parsed = parseConnection(payload);
   if (!parsed.ok) {
-    console.warn(`[${deviceId}] connection rejected:${parsed.reason}`);
+    logger.warn("connection rejected", { deviceId, reason: parsed.reason });
     return;
   }
 
@@ -27,6 +28,5 @@ export async function handleConnection(deviceId: string, payload: unknown) {
     return "changed";
   });
 
-  const log = result === "unknown-device" ? console.warn : console.log;
-  log(`[${deviceId}] connection ${connection} ${result}`);
+  logger.log(result === "unknown-device" ? "warn" : "info", "connection", { deviceId, connection, result });
 }

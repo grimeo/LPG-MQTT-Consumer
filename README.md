@@ -17,6 +17,8 @@ MQTT_USERNAME=
 MQTT_PASSWORD=
 FIREBASE_SERVICE_ACCOUNT_PATH=credentials/<service-account>.json
 # or FIREBASE_SERVICE_ACCOUNT_BASE64=<base64 of the JSON>   (takes priority)
+NODE_ENV=production                    # on EC2: logs as JSON lines; leave empty locally for readable lines
+LOG_LEVEL=info                         # optional
 ```
 
 ## Run locally

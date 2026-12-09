@@ -1,12 +1,13 @@
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { db } from "../config/firebase";
+import { logger } from "../logger";
 import { parseReading } from "../contract/payload";
 import { readingEvents } from "../domain/alarms";
 
 export async function handleTelemetry(deviceId: string, payload: unknown) {
   const parsed = parseReading(payload);
   if (!parsed.ok) {
-    console.warn(`[${deviceId}] telemetry rejected:${parsed.reason}`);
+    logger.warn("telemetry rejected", { deviceId, reason: parsed.reason });
     return;
   }
 
@@ -37,6 +38,5 @@ export async function handleTelemetry(deviceId: string, payload: unknown) {
     return events.length ? `saved events=${events.join(",")}` : "saved";
   });
 
-  const log = result.startsWith("saved") ? console.log : console.warn;
-  log(`[${deviceId}] telemetry ${sentAt} ${result}`);
+  logger.log(result.startsWith("saved") ? "info" : "warn", "telemetry", { deviceId, sentAt, result });
 }
