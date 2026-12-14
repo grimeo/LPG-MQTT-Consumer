@@ -51,6 +51,7 @@ devices/{deviceId}
 devices/{deviceId}/readings/{sentAt}      e.g. 2026-12-08T13:00:00.123Z
   weight?, gas, tilt?
   receivedAt          server time Firestore stored it
+  rawData             the MQTT payload as received, before the checks and the added weight values
 
 weight (on latest and readings)
   totalKg?, level?    as published

@@ -24,7 +24,7 @@ export async function handleTelemetry(deviceId: string, payload: unknown) {
     if (reading?.exists) return { registered: false, wrote: [], events: [] };
     const registered = !device?.exists;
 
-    transaction.create(readingRef, { ...values, receivedAt: FieldValue.serverTimestamp() });
+    transaction.create(readingRef, { ...values, rawData: payload, receivedAt: FieldValue.serverTimestamp() });
 
     // A late (older) reading is history only: it must not replace latest or fire events.
     const latest = device?.get("latest");
