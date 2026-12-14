@@ -14,8 +14,15 @@ const REMOTE = [
   "sudo systemctl daemon-reload",
   "sudo systemctl enable lpg-worker",
   "sudo systemctl restart lpg-worker",
-  "sleep 3",
-  "sudo journalctl -u lpg-worker -n 15 --no-pager",
+].join("; ");
+
+const VERIFY_SECONDS = 30;
+const subscribed = `sudo journalctl _SYSTEMD_INVOCATION_ID=$run -o cat | grep -q "MQTT subscribed"`;
+const VERIFY = [
+  "run=$(systemctl show -p InvocationID --value lpg-worker)",
+  `for i in $(seq ${VERIFY_SECONDS}); do systemctl is-active --quiet lpg-worker || break; ${subscribed} && break; sleep 1; done`,
+  "sudo journalctl _SYSTEMD_INVOCATION_ID=$run -o cat -n 15 --no-pager",
+  `systemctl is-active --quiet lpg-worker && ${subscribed}`,
 ].join("; ");
 
 const env = (name: string) => process.env[name]?.trim() ?? "";
@@ -67,4 +74,9 @@ await run(["ssh", ...sshOptions, target, "rm -rf ~/lpg-worker/src ~/lpg-worker/d
 await run(["scp", ...sshOptions, "-r", "src", "deploy", "package.json", "bun.lock", "tsconfig.json", `${target}:lpg-worker/`]);
 await run(["ssh", ...sshOptions, target, REMOTE], envFile);
 
-console.log(`\nLive logs: ssh -i "${keyPath}" ${target} journalctl -u lpg-worker -f`);
+const verify = Bun.spawn(["ssh", ...sshOptions, target, VERIFY], { stdout: "inherit", stderr: "inherit" });
+if ((await verify.exited) !== 0) {
+  fail(`\nDeploy FAILED: lpg-worker isn't running or didn't subscribe to MQTT within ${VERIFY_SECONDS} s (logs above)`);
+}
+console.log("\nDeploy OK: lpg-worker is running and subscribed to MQTT");
+console.log(`Live logs: ssh -i "${keyPath}" ${target} journalctl -u lpg-worker -f`);

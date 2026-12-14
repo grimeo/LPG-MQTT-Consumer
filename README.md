@@ -68,7 +68,7 @@ Needs the `.env` and the `.pem` from the owner, shared privately.
 bun run deploy
 ```
 
-A good deploy ends with `MQTT connected` and `MQTT subscribed`, then prints the live-logs command. SSH refused: run `icacls <pem> /inheritance:r /grant:r "$env:USERNAME:(R)"` once, or check the EC2 security group allows SSH.
+The deploy waits up to 30 s for the restarted worker, prints its logs, then ends with `Deploy OK` (running and subscribed to MQTT) and the live-logs command, or `Deploy FAILED` (exit code 1). SSH refused: run `icacls <pem> /inheritance:r /grant:r "$env:USERNAME:(R)"` once, or check the EC2 security group allows SSH.
 
 ## Logs on EC2
 
