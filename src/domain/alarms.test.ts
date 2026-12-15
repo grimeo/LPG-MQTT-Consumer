@@ -58,6 +58,12 @@ test("gas and tilt in one reading fire gas first", () => {
   expect(run([reading("alarm", "tilted")])).toEqual([["gas_leak", "scale_tilted"]]);
 });
 
+test("a level after a reading without one fires nothing", () => {
+  const putBack: Reading = { sentAt: "2026-12-08T13:00:00.000Z", weight: { totalKg: 0.008, level: "low" }, gas: { status: "normal" } };
+  expect(readingEvents({}, putBack)).toEqual([]);
+  expect(readingEvents({ level: "normal" }, putBack)).toEqual(["lpg_low"]);
+});
+
 describe("connection", () => {
   test("only a change creates an event", () => {
     expect(connectionEvent("offline", "online")).toBe("device_online");

@@ -21,8 +21,8 @@ export function readingEvents(previous: Previous, reading: Reading): EventType[]
   if (tilt === "flat" && previous.tilt === "tilted") events.push("scale_flat");
 
   const level = reading.weight?.level;
-  const before = previous.level ?? "normal";
-  if (level && level !== before) {
+  const before = previous.level;
+  if (level && before && level !== before) {
     if (level === "critical") events.push("lpg_critical");
     else if (level === "normal") events.push("lpg_refilled");
     else if (before === "normal") events.push("lpg_low");

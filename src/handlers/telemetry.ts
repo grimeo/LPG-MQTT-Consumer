@@ -14,7 +14,7 @@ export async function handleTelemetry(deviceId: string, payload: unknown) {
 
   const { sentAt, weight, ...rest } = parsed.data;
   logger.info("telemetry processing", { deviceId, sentAt });
-  const values = weight ? { ...rest, weight: weightValues(weight) } : rest;
+  const values = weight?.totalKg !== undefined ? { ...rest, weight: weightValues(weight) } : rest;
   const sentAtTime = Timestamp.fromMillis(Date.parse(sentAt));
   const deviceRef = db.collection("devices").doc(deviceId);
   const readingRef = deviceRef.collection("readings").doc(sentAt);
@@ -33,7 +33,7 @@ export async function handleTelemetry(deviceId: string, payload: unknown) {
     }
 
     const previous = { gas: latest?.gas?.status, tilt: latest?.tilt?.status, level: latest?.weight?.level };
-    const events = readingEvents(previous, parsed.data);
+    const events = readingEvents(previous, { sentAt, ...values });
     const fields = { latest: { sentAt: sentAtTime, ...values }, updatedAt: FieldValue.serverTimestamp() };
     if (registered) transaction.create(deviceRef, fields);
     else transaction.update(deviceRef, fields);
