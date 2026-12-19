@@ -44,7 +44,7 @@ async function run(command: string[], stdin?: string) {
 
 const missing = REQUIRED.filter((name) => !env(name));
 if (missing.length) fail(`Missing in .env: ${missing.join(", ")} (see README)`);
-if (!env("MQTT_BROKER_URL").startsWith("mqtts://")) fail("MQTT_BROKER_URL must be the HiveMQ mqtts:// URL to deploy");
+if (!env("MQTT_BROKER_URL").startsWith("mqtts://")) fail("MQTT_BROKER_URL must be the EMQX mqtts:// URL to deploy");
 
 const keyPath = resolve(env("EC2_KEY_PATH"));
 const credentialsPath = resolve(env("FIREBASE_SERVICE_ACCOUNT_PATH"));

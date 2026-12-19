@@ -19,7 +19,7 @@ Shared reference for the mother firmware, the worker and the dashboard. Names, t
 | `smartlpg/v1/devices/{deviceId}/connection` | Mother on connect; broker as the Last Will | 1 | yes | `{"connection":"online"}` / `{"connection":"offline"}` |
 
 - MQTT 3.1.1, keep-alive 60 s. `deviceId`: `lpg-` + the mother's MAC (12 lowercase hex digits), also its MQTT client ID. Simulator: `trigger-device-001`.
-- Each mother may only publish under its own `deviceId`. The worker has its own credentials. The dashboard connects over WebSocket (local `ws://…:9001`, HiveMQ `wss://…:8884/mqtt`) with a subscribe-only credential, because its credentials are public.
+- Each mother may only publish under its own `deviceId`. The worker has its own credentials. The dashboard connects over WebSocket (local `ws://…:9001`, EMQX `wss://…:8084/mqtt`) with a subscribe-only credential, because its credentials are public.
 
 ```json
 {"sentAt":"2026-12-08T13:00:00.123Z","weight":{"totalKg":0.312,"level":"normal"},"gas":{"status":"normal"},"tilt":{"angleDeg":2.1,"status":"flat"}}

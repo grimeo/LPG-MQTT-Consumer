@@ -11,9 +11,9 @@ bun install
 One `.env` for local runs and deploys (Bun loads it automatically):
 
 ```env
-MQTT_BROKER_URL=mqtts://<cluster>.s1.eu.hivemq.cloud:8883   # local Mosquitto: mqtt://127.0.0.1:1883
+MQTT_BROKER_URL=mqtts://<address>.emqxsl.com:8883          # local Mosquitto: mqtt://127.0.0.1:1883
 MQTT_CLIENT_ID=lpg-worker              # fixed: keeps the broker session between restarts; the deploy adds -ec2
-MQTT_USERNAME=                         # the worker's own HiveMQ credentials
+MQTT_USERNAME=                         # the worker's own EMQX login
 MQTT_PASSWORD=
 FIREBASE_SERVICE_ACCOUNT_PATH=credentials/<service-account>.json
 # or FIREBASE_SERVICE_ACCOUNT_BASE64=<base64 of the JSON>   (takes priority)
@@ -25,15 +25,15 @@ EC2_KEY_PATH=                          # deploy only: the .pem key
 
 | Key | Where to get it |
 |---|---|
-| `MQTT_BROKER_URL` | HiveMQ Cloud → your cluster → Overview → host; `mqtts://<host>:8883` |
-| `MQTT_USERNAME`, `MQTT_PASSWORD` | HiveMQ Cloud → Access Management → Credentials (the worker's) |
+| `MQTT_BROKER_URL` | EMQX Cloud → your deployment → Overview → address; `mqtts://<address>:8883` |
+| `MQTT_USERNAME`, `MQTT_PASSWORD` | EMQX Cloud → Access Control → Authentication (the worker's) |
 | `FIREBASE_SERVICE_ACCOUNT_PATH` | Firebase console → Project settings → Service accounts → Generate new private key; save it in `credentials/` |
 | `EC2_HOST` | AWS console (Sydney) → EC2 → Instances → Public IPv4 address; changes after a stop/start |
 | `EC2_KEY_PATH` | the instance's `.pem` (from the owner) |
 
 ## Run locally
 
-`.env` points at HiveMQ; local Mosquitto is only for `trigger.ps1`:
+`.env` points at EMQX; local Mosquitto is only for `trigger.ps1`:
 
 ```powershell
 mosquitto -c mosquitto-local.conf -v                                       # 1. broker (or the Mosquitto service)
